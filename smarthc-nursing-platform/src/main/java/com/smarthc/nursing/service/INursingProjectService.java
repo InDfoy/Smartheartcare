@@ -1,0 +1,82 @@
+package com.smarthc.nursing.service;
+
+import java.util.List;
+
+import com.smarthc.common.core.page.TableDataInfo;
+import com.smarthc.nursing.domain.NursingProject;
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.smarthc.nursing.vo.NursingProjectVo;
+
+/**
+ * 护理项目Service接口
+ * 
+ * @author alexis
+ * @date 2025-06-02
+ */
+public interface INursingProjectService extends IService<NursingProject>
+{
+    /**
+     * 查询护理项目
+     * 
+     * @param id 护理项目主键
+     * @return 护理项目
+     */
+    public NursingProject selectNursingProjectById(Long id);
+
+    /**
+     * 查询护理项目列表
+     * 
+     * @param nursingProject 护理项目
+     * @return 护理项目集合
+     */
+    public List<NursingProject> selectNursingProjectList(NursingProject nursingProject);
+
+    /**
+     * 新增护理项目
+     * 
+     * @param nursingProject 护理项目
+     * @return 结果
+     */
+    public int insertNursingProject(NursingProject nursingProject);
+
+    /**
+     * 修改护理项目
+     * 
+     * @param nursingProject 护理项目
+     * @return 结果
+     */
+    public int updateNursingProject(NursingProject nursingProject);
+
+    /**
+     * 批量删除护理项目
+     * 
+     * @param ids 需要删除的护理项目主键集合
+     * @return 结果
+     */
+    public int deleteNursingProjectByIds(Long[] ids);
+
+    /**
+     * 删除护理项目信息
+     * 
+     * @param id 护理项目主键
+     * @return 结果
+     */
+    public int deleteNursingProjectById(Long id);
+
+    /**
+     * 查询所有护理项目
+     * @return  护理项目列表
+     */
+    List<NursingProjectVo> getAll();
+
+    /**
+     * 分页查询护理项目（小程序端）
+     * @param pageNum 当前页码
+     * @param pageSize  每页显示记录数
+     * @param name  护理项目名称
+     * @param status    状态
+     * @return  分页数据
+     */
+    TableDataInfo<NursingProject> pageByNameAndStatus(Integer pageNum, Integer pageSize, String name, Integer status);
+
+}
