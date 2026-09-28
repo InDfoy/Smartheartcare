@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smarthc.iot.mapper.IotDeviceDataMapper">
+
+    <!--
+      批量插入并基于唯一索引 uk_device_time(device_id, timestamp) 做幂等：
+      命中冲突时用 VALUES() 覆盖 msg_id、data 字段，避免重复数据入库。
+      注意：timestamp 为 MySQL 关键字，需使用反引号包裹。
+    -->
+    <insert id="batchInsertOrUpdate">
+        INSERT INTO `iot_device_data`
+            (`msg_id`, `device_id`, `timestamp`, `data`, `create_time`)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.msgId}, #{item.deviceId}, #{item.timestamp}, #{item.data}, #{item.createTime})
+        </foreach>
+        ON DUPLICATE KEY UPDATE
+            `msg_id` = VALUES(`msg_id`),
+            `data` = VALUES(`data`)
+    </insert>
+
+    <!--
+      对账专用：查询时间窗口内每个设备的最新一条数据。
+      先按 device_id 分组取最大 timestamp，再关联回原表拿整行。
+      依赖 uk_device_time(device_id, timestamp) 唯一索引，分组查询可走索引。
+    -->
+    <select id="selectLatestPerDevice" resultType="com.smarthc.iot.domain.IotDeviceData">
+        SELECT d.`id`, d.`msg_id`, d.`device_id`, d.`timestamp`, d.`data`, d.`create_time`
+        FROM `iot_device_data` d
+        INNER JOIN (
+            SELECT `device_id`, MAX(`timestamp`) AS max_ts
+            FROM `iot_device_data`
+            WHERE `create_time` &gt;= #{startTime}
+            GROUP BY `device_id`
+        ) t ON d.`device_id` = t.`device_id` AND d.`timestamp` = t.max_ts
+    </select>
+
+</mapper>

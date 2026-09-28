@@ -73,6 +73,12 @@
             <artifactId>smarthc-nursing-platform</artifactId>
         </dependency>
 
+        <!-- 物联网设备数据上报模块 -->
+        <dependency>
+            <groupId>com.smarthc</groupId>
+            <artifactId>smarthc-iot</artifactId>
+        </dependency>
+
         <!--阿里云OSS-->
         <dependency>
             <groupId>com.smarthc</groupId>

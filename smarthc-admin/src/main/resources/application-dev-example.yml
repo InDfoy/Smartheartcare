@@ -205,6 +205,15 @@ baidu:
     baseUrl: ${BAIDU_QIANFAN_BASE_URL:https://qianfan.baidubce.com/v2/}
     model: ${BAIDU_QIANFAN_MODEL:ernie-4.0-8k}
 
+# AI 评估异步线程池配置（与 IoT 线程池物理隔离）
+ai:
+  evaluate:
+    thread-pool:
+      core-pool-size: 2
+      max-pool-size: 4
+      queue-capacity: 100
+      keep-alive-seconds: 60
+
 # 微信小程序相关配置
 wechat:
   appId: ${WECHAT_APP_ID:}

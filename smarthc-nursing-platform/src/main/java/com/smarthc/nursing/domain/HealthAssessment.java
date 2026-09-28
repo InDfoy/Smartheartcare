@@ -120,4 +120,14 @@ public class HealthAssessment extends BaseEntity
     @ApiModelProperty("健康系统分值")
     private String systemScore;
 
+    /** 评估状态(0:待评估，1:评估中，2:已完成，3:失败) */
+    @Excel(name = "评估状态")
+    @ApiModelProperty("评估状态(0:待评估，1:评估中，2:已完成，3:失败)")
+    private Integer evaluateStatus;
+
+    /** 评估失败原因 */
+    @Excel(name = "评估失败原因")
+    @ApiModelProperty("评估失败原因")
+    private String evaluateErrorMsg;
+
 }

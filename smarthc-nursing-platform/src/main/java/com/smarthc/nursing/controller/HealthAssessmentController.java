@@ -43,6 +43,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/nursing/healthAssessment")
 public class HealthAssessmentController extends BaseController
 {
+    /** 体检报告文本缓存过期时间（分钟），够用户走完录入评估流程即可 */
+    private static final long REPORT_CACHE_TTL = 30L;
+
     @Autowired
     private IHealthAssessmentService healthAssessmentService;
 
@@ -143,9 +146,10 @@ public class HealthAssessmentController extends BaseController
             ajax.put("newFileName", FileUtils.getName(url));
             ajax.put("originalFilename", file.getOriginalFilename());
 
-            // 将体检报告的内容存储到redis
+            // 将体检报告的内容存储到redis，并设置过期时间，避免长期不上报的脏数据滞留内存
             String content = PDFUtil.pdfToString(file.getInputStream());
             redisTemplate.opsForHash().put(CacheConstants.HEALTH_REPORT, idCardNo, content);
+            redisTemplate.expire(CacheConstants.HEALTH_REPORT, REPORT_CACHE_TTL, java.util.concurrent.TimeUnit.MINUTES);
 
             return ajax;
         }
@@ -153,5 +157,17 @@ public class HealthAssessmentController extends BaseController
         {
             return AjaxResult.error(e.getMessage());
         }
+    }
+
+    /**
+     * 重新评估（人工补偿入口）
+     */
+    @ApiOperation("重新评估")
+    @PreAuthorize("@ss.hasPermi('nursing:healthAssessment:add')")
+    @PostMapping("/reEvaluate/{id}")
+    public AjaxResult reEvaluate(@PathVariable("id") Long id)
+    {
+        healthAssessmentService.reEvaluate(id);
+        return success();
     }
 }

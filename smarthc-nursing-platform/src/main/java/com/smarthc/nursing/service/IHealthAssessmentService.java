@@ -29,12 +29,24 @@ public interface IHealthAssessmentService extends IService<HealthAssessment>
     public List<HealthAssessment> selectHealthAssessmentList(HealthAssessment healthAssessment);
 
     /**
-     * 新增健康评估
-     * 
+     * 新增健康评估（异步提交）
+     *
+     * <p>提交评估任务后立即返回评估记录主键，AI 解析在后台线程池异步执行，
+     * 前端通过 {@link #selectHealthAssessmentById(Long)} 轮询评估状态。</p>
+     *
      * @param healthAssessment 健康评估
-     * @return 结果
+     * @return 评估记录主键
      */
     public Long insertHealthAssessment(HealthAssessment healthAssessment);
+
+    /**
+     * 重新评估（人工补偿入口）
+     *
+     * <p>针对评估失败（evaluateStatus=3）的记录，重新触发异步评估。</p>
+     *
+     * @param id 评估记录主键
+     */
+    public void reEvaluate(Long id);
 
     /**
      * 修改健康评估

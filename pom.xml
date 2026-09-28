@@ -240,6 +240,13 @@
                 <version>${smarthc.version}</version>
             </dependency>
 
+            <!--物联网设备数据上报模块-->
+            <dependency>
+                <groupId>com.smarthc</groupId>
+                <artifactId>smarthc-iot</artifactId>
+                <version>${smarthc.version}</version>
+            </dependency>
+
             <!--Lombok-->
             <dependency>
                 <groupId>org.projectlombok</groupId>
@@ -362,6 +369,7 @@
         <module>smarthc-common</module>
         <module>smarthc-nursing-platform</module>
         <module>smarthc-oss</module>
+        <module>smarthc-iot</module>
     </modules>
     <packaging>pom</packaging>
 

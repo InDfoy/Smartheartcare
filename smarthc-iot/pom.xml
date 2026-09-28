@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.smarthc</groupId>
+        <artifactId>smarthc</artifactId>
+        <version>3.8.9</version>
+    </parent>
+
+    <artifactId>smarthc-iot</artifactId>
+
+    <description>
+        物联网设备数据上报处理链路模块（阿里云IoT -> RabbitMQ -> Redis + MySQL 双写）
+    </description>
+
+    <properties>
+        <maven.compiler.source>11</maven.compiler.source>
+        <maven.compiler.target>11</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!-- 框架核心：间接引入 smarthc-common（Redis、MyBatis-Plus、fastjson2、commons-lang3 等） -->
+        <dependency>
+            <groupId>com.smarthc</groupId>
+            <artifactId>smarthc-framework</artifactId>
+        </dependency>
+
+        <!-- Spring AMQP (RabbitMQ)，版本由 spring-boot-dependencies BOM 统一管理 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+    </dependencies>
+
+</project>
