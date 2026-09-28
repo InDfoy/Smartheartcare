@@ -214,6 +214,29 @@ ai:
       queue-capacity: 100
       keep-alive-seconds: 60
 
+# 物联网设备数据上报模块配置（阿里云IoT -> RabbitMQ -> Redis + MySQL 双写）
+iot:
+  thread-pool-core-size: 8
+  thread-pool-max-size: 16
+  thread-pool-queue-capacity: 2000
+  thread-pool-keep-alive-seconds: 60
+  message-max-retry-count: 3
+  redis-latest-ttl-days: 7
+  idempotent-ttl-hours: 24
+  batch-size: 20
+  batch-flush-interval-ms: 5000
+  db-retry-count: 2
+  flush-max-batches-per-round: 50
+  reconcile-enabled: true
+  reconcile-interval-ms: 3600000
+  # 明细数据保留策略：按月分表，保留当前月与之前 N-1 个月
+  data-retention-months: 2
+  partition-maintain-enabled: true
+  cleanup-interval-ms: 86400000
+  archive-enabled: true
+  archive-path: ./iot-archive
+  drop-without-archive: false
+
 # 微信小程序相关配置
 wechat:
   appId: ${WECHAT_APP_ID:}

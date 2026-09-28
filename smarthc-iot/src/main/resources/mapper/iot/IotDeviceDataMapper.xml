@@ -2,15 +2,12 @@
 <!DOCTYPE mapper
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 按月分表：所有语句通过 ${tableName} 作用于月表，表名须经 IotTableUtils 校验（防注入） -->
 <mapper namespace="com.smarthc.iot.mapper.IotDeviceDataMapper">
 
-    <!--
-      批量插入并基于唯一索引 uk_device_time(device_id, timestamp) 做幂等：
-      命中冲突时用 VALUES() 覆盖 msg_id、data 字段，避免重复数据入库。
-      注意：timestamp 为 MySQL 关键字，需使用反引号包裹。
-    -->
+    <!-- 批量插入月表，唯一键 uk_device_time 冲突时覆盖 msg_id、data（幂等） -->
     <insert id="batchInsertOrUpdate">
-        INSERT INTO `iot_device_data`
+        INSERT INTO `${tableName}`
             (`msg_id`, `device_id`, `timestamp`, `data`, `create_time`)
         VALUES
         <foreach collection="list" item="item" separator=",">
@@ -21,20 +18,62 @@
             `data` = VALUES(`data`)
     </insert>
 
-    <!--
-      对账专用：查询时间窗口内每个设备的最新一条数据。
-      先按 device_id 分组取最大 timestamp，再关联回原表拿整行。
-      依赖 uk_device_time(device_id, timestamp) 唯一索引，分组查询可走索引。
-    -->
+    <!-- 查询月表窗口内每设备最新一条：先分组取最大 timestamp，再关联回表取整行 -->
     <select id="selectLatestPerDevice" resultType="com.smarthc.iot.domain.IotDeviceData">
         SELECT d.`id`, d.`msg_id`, d.`device_id`, d.`timestamp`, d.`data`, d.`create_time`
-        FROM `iot_device_data` d
+        FROM `${tableName}` d
         INNER JOIN (
             SELECT `device_id`, MAX(`timestamp`) AS max_ts
-            FROM `iot_device_data`
+            FROM `${tableName}`
             WHERE `create_time` &gt;= #{startTime}
             GROUP BY `device_id`
         ) t ON d.`device_id` = t.`device_id` AND d.`timestamp` = t.max_ts
     </select>
+
+    <!-- 创建月表（IF NOT EXISTS 幂等），表结构与 sql/iot_device_data.sql 基表一致 -->
+    <update id="createMonthlyTable">
+        CREATE TABLE IF NOT EXISTS `${tableName}` (
+            `id`          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+            `msg_id`      VARCHAR(64)  NOT NULL COMMENT '消息ID（消息唯一标识，用于消费端幂等追溯）',
+            `device_id`   VARCHAR(64)  NOT NULL COMMENT '设备ID',
+            `timestamp`   BIGINT       NOT NULL COMMENT '设备上报时间戳（毫秒）',
+            `data`        JSON         NOT NULL COMMENT '设备上报的全量JSON数据',
+            `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_device_time` (`device_id`, `timestamp`),
+            KEY `idx_device_id` (`device_id`)
+        ) ENGINE = InnoDB
+          DEFAULT CHARSET = utf8mb4
+          COLLATE = utf8mb4_general_ci
+          COMMENT = '物联网设备上报数据表'
+    </update>
+
+    <!-- 查询当前库所有设备数据月表名 -->
+    <select id="selectMonthlyTableNames" resultType="java.lang.String">
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = DATABASE()
+          AND table_name LIKE 'iot_device_data_%'
+    </select>
+
+    <!-- 统计月表总行数 -->
+    <select id="countAll" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `${tableName}`
+    </select>
+
+    <!-- 按主键游标分批查询（归档导出，避免全表加载） -->
+    <select id="selectArchiveBatch" resultType="com.smarthc.iot.domain.IotDeviceData">
+        SELECT `id`, `msg_id`, `device_id`, `timestamp`, `data`, `create_time`
+        FROM `${tableName}`
+        WHERE `id` &gt; #{lastId}
+        ORDER BY `id` ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 删除月表（仅归档校验通过后调用） -->
+    <update id="dropTable">
+        DROP TABLE IF EXISTS `${tableName}`
+    </update>
 
 </mapper>

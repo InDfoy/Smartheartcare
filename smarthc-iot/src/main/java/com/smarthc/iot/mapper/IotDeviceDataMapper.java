@@ -9,7 +9,10 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 物联网设备上报数据 Mapper 接口
+ * 设备数据 Mapper（按月分表）。
+ * <p>
+ * 所有操作作用于 {@code iot_device_data_yyyyMM} 月表，表名经 {@code IotTableUtils}
+ * 生成或白名单校验后方可传入（XML 中为 {@code ${}} 拼接，防注入）。
  *
  * @author smarthc
  */
@@ -17,24 +20,40 @@ import java.util.List;
 public interface IotDeviceDataMapper extends BaseMapper<IotDeviceData> {
 
     /**
-     * 批量插入，主键/唯一键冲突时更新。
-     * <p>
-     * 依赖唯一索引 {@code uk_device_time(device_id, timestamp)}，
-     * 使用 {@code ON DUPLICATE KEY UPDATE} 实现数据库层幂等，杜绝重复数据入库。
-     *
-     * @param list 待插入的数据集合
-     * @return 影响行数
+     * 批量插入指定月表，唯一键冲突时更新（依赖 uk_device_time，数据库层幂等）。
      */
-    int batchInsertOrUpdate(@Param("list") List<IotDeviceData> list);
+    int batchInsertOrUpdate(@Param("tableName") String tableName, @Param("list") List<IotDeviceData> list);
 
     /**
-     * 查询时间窗口内每个设备的最新一条数据（对账专用）。
-     * <p>
-     * 用于双写对账：以 MySQL 为数据真相源，取出每台设备的最新数据与 Redis 缓存比对，
-     * 发现 Redis 滞后或缺失时用 MySQL 数据修复。
-     *
-     * @param startTime 查询窗口起点（一般取 Redis 最新数据 TTL 的天数，窗口外的设备缓存已自然过期，无需对账）
-     * @return 每个设备最新一条数据集合
+     * 查询指定月表时间窗口内每个设备的最新一条数据（对账用）。
      */
-    List<IotDeviceData> selectLatestPerDevice(@Param("startTime") Date startTime);
+    List<IotDeviceData> selectLatestPerDevice(@Param("tableName") String tableName,
+                                              @Param("startTime") Date startTime);
+
+    /**
+     * 创建月表（IF NOT EXISTS，幂等）。
+     */
+    int createMonthlyTable(@Param("tableName") String tableName);
+
+    /**
+     * 查询当前库所有设备数据月表名（调用方须白名单过滤）。
+     */
+    List<String> selectMonthlyTableNames();
+
+    /**
+     * 统计月表总行数（归档校验用）。
+     */
+    long countAll(@Param("tableName") String tableName);
+
+    /**
+     * 按主键游标分批查询月表数据（归档导出用，首批 lastId 传 0）。
+     */
+    List<IotDeviceData> selectArchiveBatch(@Param("tableName") String tableName,
+                                           @Param("lastId") Long lastId,
+                                           @Param("limit") int limit);
+
+    /**
+     * 删除月表（仅归档校验通过后调用）。
+     */
+    int dropTable(@Param("tableName") String tableName);
 }

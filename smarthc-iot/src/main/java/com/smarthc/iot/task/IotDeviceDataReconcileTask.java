@@ -7,6 +7,7 @@ import com.smarthc.iot.domain.IotDeviceData;
 import com.smarthc.iot.domain.IotDeviceMessage;
 import com.smarthc.iot.mapper.IotDeviceDataMapper;
 import com.smarthc.iot.service.batch.IotDeviceDataBatchWriter;
+import com.smarthc.iot.util.IotTableUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -14,33 +15,20 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Redis 与 MySQL 双写对账任务（缺陷 2 解决方案）
- *
- * <p><b>解决的核心问题：</b>设备数据双写（Redis 最新状态 + MySQL 全量历史）之间没有事务保障，
- * 任一路径写入失败会造成两边数据不一致，且原实现没有发现与修复机制。</p>
- *
- * <p><b>对账设计（最终一致 + 以 MySQL 为真相源）：</b></p>
- * <ol>
- *     <li><b>冲刷缓冲</b>：对账前先强制冲刷批量缓冲，保证 MySQL 已包含全部已消费数据，
- *         避免"MySQL 数据还在缓冲中"造成的误判；</li>
- *     <li><b>取真相</b>：查询时间窗口内每个设备在 MySQL 中的最新一条数据
- *         （窗口 = Redis 最新数据 TTL，窗口外的设备缓存已自然过期，无需对账）；</li>
- *     <li><b>逐台比对</b>：解析 Redis 中 {@code iot:device:latest:{deviceId}} 的时间戳，
- *         与 MySQL 侧比对，Redis 缺失、解析失败或时间戳滞后均判定为不一致；</li>
- *     <li><b>以库修缓存</b>：不一致时用 MySQL 数据覆盖回写 Redis（保持原 TTL 策略），
- *         Redis 最多落后一个对账周期即被自动修复；</li>
- *     <li><b>健康度统计</b>：输出对账汇总日志，不一致数突增可作为 Redis/MySQL 故障的预警信号。</li>
- * </ol>
- *
- * <p><b>为什么以 MySQL 为准：</b>双写链路中 Redis 写失败为"跳过继续"策略，
- * MySQL 历史数据总是更完整；Redis 只是加速视图，任何 Redis 数据都可由 MySQL 重建。</p>
- *
- * <p>可通过 {@code iot.reconcile-enabled=false} 关闭。</p>
+ * Redis 与 MySQL 双写对账任务：以 MySQL 为真相源，定时比对并修复 Redis 滞后数据。
+ * <p>
+ * 流程：冲刷缓冲（保证 MySQL 最新）→ 查窗口内（= Redis TTL）每设备最新一条 →
+ * 与 Redis 时间戳比对 → 不一致则以 MySQL 数据覆盖回写 Redis → 输出对账统计。
+ * Redis 最多落后一个对账周期即被自动修复，保障最终一致。
  *
  * @author smarthc
  */
@@ -75,11 +63,12 @@ public class IotDeviceDataReconcileTask {
             log.warn("[IoT对账] 对账前缓冲冲刷失败，本轮以 MySQL 当前数据继续对账", e);
         }
 
-        // 第二步：查询时间窗口内每个设备的最新一条数据（窗口 = Redis 最新数据 TTL）
+        // 第二步：查询时间窗口内每个设备的最新一条数据（窗口 = Redis 最新数据 TTL）。
+        // 分表适配：窗口可能跨月（如 7 天窗口横跨两个月），逐张相关月表查询后按设备合并取最新
         Date startTime = new Date(System.currentTimeMillis()
                 - TimeUnit.DAYS.toMillis(iotProperties.getRedisLatestTtlDays()));
-        List<IotDeviceData> latestPerDevice = iotDeviceDataMapper.selectLatestPerDevice(startTime);
-        if (latestPerDevice == null || latestPerDevice.isEmpty()) {
+        List<IotDeviceData> latestPerDevice = queryLatestPerDeviceAcrossTables(startTime);
+        if (latestPerDevice.isEmpty()) {
             log.info("[IoT对账] 窗口内无设备数据，本轮对账结束");
             return;
         }
@@ -123,11 +112,47 @@ public class IotDeviceDataReconcileTask {
     }
 
     /**
-     * 判断 Redis 缓存与 MySQL 最新数据是否一致。
-     *
-     * @param redisValue  Redis 中的最新数据 JSON（IotDeviceMessage 序列化结果）
-     * @param dbTimestamp MySQL 侧最新数据的时间戳
-     * @return true 表示一致（Redis 时间戳不落后于 MySQL）
+     * 跨月表查询窗口内每个设备的最新一条：按窗口筛选相关月表，逐表查询后按设备合并取最新。
+     * 表名来自 information_schema，须经白名单校验。
+     */
+    private List<IotDeviceData> queryLatestPerDeviceAcrossTables(Date startTime) {
+        YearMonth windowStartMonth = YearMonth.from(startTime.toInstant()
+                .atZone(java.time.ZoneId.systemDefault()));
+        YearMonth currentMonth = YearMonth.now();
+
+        // 查询库中全部月表名，白名单过滤 + 按窗口过滤
+        List<String> allTables = iotDeviceDataMapper.selectMonthlyTableNames();
+        List<String> relevantTables = new ArrayList<>();
+        if (allTables != null) {
+            for (String table : allTables) {
+                if (!IotTableUtils.isValidMonthlyTable(table)) {
+                    continue;
+                }
+                YearMonth month = IotTableUtils.monthOf(table);
+                if (!month.isBefore(windowStartMonth) && !month.isAfter(currentMonth)) {
+                    relevantTables.add(table);
+                }
+            }
+        }
+
+        // 逐表查询并按设备合并取最新
+        Map<String, IotDeviceData> merged = new HashMap<>();
+        for (String table : relevantTables) {
+            List<IotDeviceData> list = iotDeviceDataMapper.selectLatestPerDevice(table, startTime);
+            if (list == null) {
+                continue;
+            }
+            for (IotDeviceData data : list) {
+                merged.merge(data.getDeviceId(), data, (oldOne, newOne) ->
+                        newOne.getTimestamp() != null && newOne.getTimestamp() > oldOne.getTimestamp()
+                                ? newOne : oldOne);
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    /**
+     * 判断 Redis 缓存是否与 MySQL 一致：缺失、解析失败或时间戳落后均视为不一致。
      */
     private boolean isConsistent(String redisValue, Long dbTimestamp) {
         if (redisValue == null || redisValue.isEmpty()) {

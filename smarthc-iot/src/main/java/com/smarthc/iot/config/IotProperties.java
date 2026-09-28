@@ -58,6 +58,24 @@ public class IotProperties {
     /** 对账任务执行间隔（毫秒），默认 1 小时 */
     private long reconcileIntervalMs = 3600000L;
 
+    /** 明细数据保留月数（保留当前月与之前 N-1 个月，更早的月表归档后删除），默认 2 个月 */
+    private int dataRetentionMonths = 2;
+
+    /** 是否启用分区维护任务（预建月表 + 归档 + 清理过期表） */
+    private boolean partitionMaintainEnabled = true;
+
+    /** 分区维护任务执行间隔（毫秒），默认每天一次 */
+    private long cleanupIntervalMs = 86400000L;
+
+    /** 过期数据归档开关：开启时归档成功后才允许删表（推荐）；关闭时依据 dropWithoutArchive 决定是否直接删表 */
+    private boolean archiveEnabled = true;
+
+    /** 归档文件目录（本地 JSONL 文件），可扩展对接 OSS */
+    private String archivePath = "./iot-archive";
+
+    /** 危险开关：无归档直接删除过期表（默认关闭，仅在确认数据可丢弃时开启） */
+    private boolean dropWithoutArchive = false;
+
     /** RabbitMQ 交换机、队列相关配置 */
     private RabbitMq rabbitMq = new RabbitMq();
 

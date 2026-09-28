@@ -32,10 +32,7 @@ public final class IotConstants {
     public static final String DEVICE_LATEST_KEY_PREFIX = "iot:device:latest:";
 
     /**
-     * 设备数据落库前的持久化缓冲 Redis List key。
-     * <p>
-     * 消息先 RPUSH 进该 List（Redis 持久化，宕机不丢），批量落库成功后再 LTRIM 删除，
-     * 解决纯内存缓冲在服务崩溃时丢数据的问题。
+     * 设备数据落库前的持久化缓冲 Redis List key：入队即落盘，落库成功后才删除。
      */
     public static final String DATA_BUFFER_KEY = "iot:device:data:buffer";
 }
